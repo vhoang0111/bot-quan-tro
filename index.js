@@ -57,19 +57,37 @@ function ensureUser(threadID, uid, name = 'Thành viên') {
   return db.users[threadID][uid];
 }
 
-// Cache tên user để đỡ gọi API nhiều lần
+// Cache tên user (lấy ưu tiên từ getThreadInfo để không bị lỗi "Thành viên")
 const nameCache = new Map();
-async function getUserName(api, uid) {
+async function getUserName(api, uid, threadID = null) {
   if (nameCache.has(uid)) return nameCache.get(uid);
+
+  // Cách 1: Lấy từ danh sách thành viên trong nhóm (ổn định nhất)
+  if (threadID) {
+    try {
+      const threadInfo = await api.getThreadInfo(threadID);
+      if (threadInfo && Array.isArray(threadInfo.userInfo)) {
+        for (const u of threadInfo.userInfo) {
+          if (u.id && u.name) nameCache.set(u.id, u.name);
+        }
+        if (nameCache.has(uid)) return nameCache.get(uid);
+      }
+    } catch (e) {}
+  }
+
+  // Cách 2: Dự phòng bằng getUserInfo
   try {
     const info = await api.getUserInfo(uid);
-    const name = info[uid]?.name || 'Thành viên';
-    nameCache.set(uid, name);
-    return name;
-  } catch {
-    return 'Thành viên';
-  }
+    const name = info[uid]?.name;
+    if (name && name !== 'Thành viên') {
+      nameCache.set(uid, name);
+      return name;
+    }
+  } catch (e) {}
+
+  return 'Thành viên';
 }
+
 
 // Chuẩn hóa chữ có dấu -> không dấu
 function normalizeText(str) {
@@ -179,10 +197,11 @@ login({ appState }, (err, api) => {
     user.msgTotal += 1;
     saveDB();
 
-    // --- TỰ ĐỘNG CHÀO LẠI KHI THÀNH VIÊN NÓI "hi" ---
-    if (msgLower === 'hi') {
+    // --- TỰ ĐỘNG CHÀO LẠI KHI THÀNH VIÊN NÓI "hi" HOẶC CÓ TỪ "hi" TRONG CÂU ---
+    if (/\bhi+\b/i.test(msgLower)) {
       return api.sendMessage(`Chào ${name} nha 👋`, threadID, event.messageID);
     }
+
 
     // --- /help ---
     if (msgLower === '/help') {
