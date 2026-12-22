@@ -231,7 +231,7 @@ login({ appState }, (err, api) => {
 
     // --- TỰ ĐỘNG CHÀO LẠI KHI NÓI "hi" HOẶC CÓ TỪ "hi" TRONG CÂU ---
     if (/\bhi+\b/i.test(msgLower)) {
-      return api.sendMessage(`Chào ${name} nha 👋`, threadID, event.messageID);
+      return api.sendMessage(`Chào mẹ m ${name}`, threadID, event.messageID);
     }
 
     // --- /help ---
