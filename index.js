@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
-const login = require('ws3-fca');
+const ws3fca = require('ws3-fca');
+const login = typeof ws3fca === 'function' ? ws3fca : (ws3fca.login || ws3fca.default);
 
 // 1. Web server giữ bot online 24/7 trên Render
 const app = express();
