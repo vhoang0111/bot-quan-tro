@@ -12,8 +12,8 @@ app.listen(PORT, () => console.log(`Web server chạy tại port ${PORT}`));
 // 2. Quản lý dữ liệu lưu vào data.json
 const DATA_FILE = 'data.json';
 let db = {
-  users: {},     // { [threadID]: { [uid]: { name, money, lastDaily, msgToday, msgTotal } } }
-  lastDay: ''    // Lưu ngày hiện tại theo giờ VN (YYYY-MM-DD)
+  users: {},
+  lastDay: ''
 };
 
 if (fs.existsSync(DATA_FILE)) {
@@ -29,10 +29,9 @@ function saveDB() {
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
 }
 
-// Lấy ngày hiện tại theo múi giờ Việt Nam (UTC+7)
 function getVNDateString() {
   const vnTime = new Date(Date.now() + 7 * 60 * 60 * 1000);
-  return vnTime.toISOString().slice(0, 10); // YYYY-MM-DD
+  return vnTime.toISOString().slice(0, 10);
 }
 
 if (!db.lastDay) {
@@ -40,12 +39,12 @@ if (!db.lastDay) {
   saveDB();
 }
 
-// Đảm bảo user đã tồn tại trong box
 function ensureUser(threadID, uid, name = 'Thành viên') {
   if (!db.users[threadID]) db.users[threadID] = {};
   if (!db.users[threadID][uid]) {
     db.users[threadID][uid] = {
       name,
+      customName: false,
       money: 0,
       lastDaily: 0,
       msgToday: 0,
@@ -57,7 +56,7 @@ function ensureUser(threadID, uid, name = 'Thành viên') {
   return db.users[threadID][uid];
 }
 
-// Cache tên user (hỗ trợ cả Promise lẫn Callback của ws3-fca)
+// Cache tên user (ưu tiên tên tự đặt -> callback ws3-fca -> 4 số cuối UID)
 const nameCache = new Map();
 
 function callGetThreadInfo(api, threadID) {
@@ -81,18 +80,18 @@ function callGetUserInfo(api, uid) {
 }
 
 async function getUserName(api, uid, threadID = null) {
+  if (threadID && db.users[threadID]?.[uid]?.customName) {
+    return db.users[threadID][uid].name;
+  }
   if (nameCache.has(uid)) return nameCache.get(uid);
 
-  // 1. Lấy từ danh sách thành viên trong nhóm (callback)
   if (threadID) {
     const threadInfo = await callGetThreadInfo(api, threadID);
     if (threadInfo) {
-      // Nếu có biệt danh trong nhóm
       if (threadInfo.nicknames && threadInfo.nicknames[uid]) {
         nameCache.set(uid, threadInfo.nicknames[uid]);
         return threadInfo.nicknames[uid];
       }
-      // Lấy từ mảng userInfo
       if (Array.isArray(threadInfo.userInfo)) {
         for (const u of threadInfo.userInfo) {
           if (u.id && u.name) nameCache.set(u.id, u.name);
@@ -102,7 +101,6 @@ async function getUserName(api, uid, threadID = null) {
     }
   }
 
-  // 2. Dự phòng bằng getUserInfo (callback)
   const userInfo = await callGetUserInfo(api, uid);
   const name = userInfo?.[uid]?.name;
   if (name && name !== 'Thành viên') {
@@ -110,13 +108,9 @@ async function getUserName(api, uid, threadID = null) {
     return name;
   }
 
-  // 3. Nếu Facebook vẫn chặn không trả tên, hiển thị 4 số cuối UID để phân biệt
   return `User_${String(uid).slice(-4)}`;
 }
 
-
-
-// Chuẩn hóa chữ có dấu -> không dấu
 function normalizeText(str) {
   return str
     .toLowerCase()
@@ -126,7 +120,6 @@ function normalizeText(str) {
     .trim();
 }
 
-// Dữ liệu game Bầu Cua
 const BAU_CUA_ITEMS = [
   { key: 'bau', name: 'Bầu', emoji: '🍐' },
   { key: 'cua', name: 'Cua', emoji: '🦀' },
@@ -136,7 +129,7 @@ const BAU_CUA_ITEMS = [
   { key: 'nai', name: 'Nai', emoji: '🦌' }
 ];
 
-// 3. Đăng nhập Messenger bằng appstate.json
+// 3. Đăng nhập Messenger
 const appState = JSON.parse(fs.readFileSync('appstate.json', 'utf8'));
 
 login({ appState }, (err, api) => {
@@ -146,7 +139,7 @@ login({ appState }, (err, api) => {
   api.setOptions({ listenEvents: true, selfListen: false });
   console.log('Bot Quản Lý Box Chat đã sẵn sàng! Bot ID:', botID);
 
-  // Tự động kiểm tra sang 0h00 ngày mới (giờ VN) mỗi 30 giây
+  // Tự động kiểm tra 0h00 ngày mới (giờ VN)
   setInterval(() => {
     const today = getVNDateString();
     if (today !== db.lastDay) {
@@ -171,7 +164,6 @@ login({ appState }, (err, api) => {
 
         api.sendMessage(report, threadID);
 
-        // Reset msgToday cho ngày mới
         for (const uid of Object.keys(members)) {
           members[uid].msgToday = 0;
         }
@@ -186,7 +178,6 @@ login({ appState }, (err, api) => {
 
     const threadID = event.threadID;
 
-
     // --- CHÀO MỪNG THÀNH VIÊN MỚI VÀO BOX ---
     if (event.type === 'event' && event.logMessageType === 'log:subscribe') {
       const added = event.logMessageData?.addedParticipants || [];
@@ -196,7 +187,7 @@ login({ appState }, (err, api) => {
           api.sendMessage('Xin chào cả nhà! Mình là Bot Quản Lý Box Chat. Gõ /help để xem danh sách lệnh nha 🤖', threadID);
           return;
         }
-        const n = p.fullName || await getUserName(api, p.userFbId);
+        const n = p.fullName || await getUserName(api, p.userFbId, threadID);
         ensureUser(threadID, p.userFbId, n);
         names.push(n);
       }
@@ -207,9 +198,10 @@ login({ appState }, (err, api) => {
           threadID
         );
       }
+      return;
     }
 
-    // Chỉ xử lý tin nhắn có nội dung văn bản
+    // Chỉ xử lý tin nhắn văn bản
     if ((event.type !== 'message' && event.type !== 'message_reply') || !event.body) return;
 
     const senderID = event.senderID;
@@ -221,21 +213,21 @@ login({ appState }, (err, api) => {
     const name = savedName || await getUserName(api, senderID, threadID);
     const user = ensureUser(threadID, senderID, name);
 
-    // Cộng số lượng tin nhắn tương tác
+    // Cộng tin nhắn tương tác
     user.msgToday += 1;
     user.msgTotal += 1;
     saveDB();
 
-    // --- TỰ ĐỘNG CHÀO LẠI KHI THÀNH VIÊN NÓI "hi" HOẶC CÓ TỪ "hi" TRONG CÂU ---
+    // --- TỰ ĐỘNG CHÀO LẠI KHI NÓI "hi" HOẶC CÓ TỪ "hi" TRONG CÂU ---
     if (/\bhi+\b/i.test(msgLower)) {
       return api.sendMessage(`Chào ${name} nha 👋`, threadID, event.messageID);
     }
-
 
     // --- /help ---
     if (msgLower === '/help') {
       const menu =
         '🤖 MENU BOT QUẢN LÝ BOX CHAT 🤖\n' +
+        '• /setname <tên> : Đặt tên hiển thị của bạn\n' +
         '• /top : Top tương tác hôm nay\n' +
         '• /mytin : Xem số tin nhắn của bạn\n' +
         '• /diemdanh : Điểm danh mỗi 24h (+100 tiền)\n' +
@@ -246,7 +238,19 @@ login({ appState }, (err, api) => {
         '• /help : Xem danh sách lệnh';
       return api.sendMessage(menu, threadID, event.messageID);
     }
-    
+
+    // --- /setname <tên hiển thị> ---
+    if (msgLower.startsWith('/setname ')) {
+      const newName = msg.slice(9).trim();
+      if (!newName || newName.length > 30) {
+        return api.sendMessage('Nhập tên từ 1–30 ký tự nha! Ví dụ: /setname Hoàng', threadID, event.messageID);
+      }
+      user.name = newName;
+      user.customName = true;
+      nameCache.set(senderID, newName);
+      saveDB();
+      return api.sendMessage(`✅ Đã đổi tên hiển thị của bạn thành: ${newName}`, threadID, event.messageID);
+    }
 
     // --- /top hoặc /tuongtac ---
     if (msgLower === '/top' || msgLower === '/tuongtac') {
@@ -281,7 +285,7 @@ login({ appState }, (err, api) => {
       return api.sendMessage(`💰 ${name} hiện có: ${user.money} tiền`, threadID, event.messageID);
     }
 
-    // --- /diemdanh (24h nhận 100 tiền) ---
+    // --- /diemdanh ---
     if (msgLower === '/diemdanh') {
       const now = Date.now();
       const cooldown = 24 * 60 * 60 * 1000;
@@ -308,7 +312,7 @@ login({ appState }, (err, api) => {
       );
     }
 
-    // --- /pay (Chuyển tiền cho nhau) ---
+    // --- /pay ---
     if (msgLower.startsWith('/pay')) {
       const parts = msg.split(/\s+/);
       let targetID = null;
@@ -339,7 +343,7 @@ login({ appState }, (err, api) => {
         return api.sendMessage(`Bạn chỉ có ${user.money} tiền, không đủ để chuyển ${amount} tiền!`, threadID, event.messageID);
       }
 
-      const targetName = await getUserName(api, targetID);
+      const targetName = await getUserName(api, targetID, threadID);
       const targetUser = ensureUser(threadID, targetID, targetName);
 
       user.money -= amount;
@@ -353,7 +357,7 @@ login({ appState }, (err, api) => {
       );
     }
 
-    // --- /baucua <con> <số tiền> ---
+    // --- /baucua ---
     if (msgLower.startsWith('/baucua')) {
       const parts = msgLower.split(/\s+/);
       if (parts.length < 3) {
@@ -399,7 +403,7 @@ login({ appState }, (err, api) => {
       return api.sendMessage(out, threadID, event.messageID);
     }
 
-    // --- /taixiu <tai|xiu> <số tiền> ---
+    // --- /taixiu ---
     if (msgLower.startsWith('/taixiu')) {
       const parts = msgLower.split(/\s+/);
       if (parts.length < 3) {
@@ -429,13 +433,7 @@ login({ appState }, (err, api) => {
       const total = d1 + d2 + d3;
       const isTriple = (d1 === d2 && d2 === d3);
 
-      let result = '';
-      if (isTriple) {
-        result = 'bao';
-      } else {
-        result = total >= 11 ? 'tai' : 'xiu';
-      }
-
+      let result = isTriple ? 'bao' : (total >= 11 ? 'tai' : 'xiu');
       const resultLabel = isTriple ? 'BÃO (3 mặt giống nhau - nhà cái ăn)' : (result === 'tai' ? 'TÀI' : 'XỈU');
       let out = `🎲 KẾT QUẢ TÀI XỈU 🎲\nXúc xắc: [ ${d1} - ${d2} - ${d3} ] = ${total} (${resultLabel})\n\n`;
 
