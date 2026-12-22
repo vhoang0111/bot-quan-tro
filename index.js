@@ -1,3 +1,4 @@
+const ADMIN_IDS = ['100069280790615'];
 const express = require('express');
 const fs = require('fs');
 const ws3fca = require('ws3-fca');
@@ -322,7 +323,48 @@ login({ appState }, (err, api) => {
         event.messageID
       );
     }
+    // --- /addmoney (chỉ Admin dùng được) ---
+if (msgLower.startsWith('/addmoney')) {
+  if (!ADMIN_IDS.includes(String(senderID))) {
+    return api.sendMessage('⛔ Chỉ Admin mới dùng được lệnh này nha!', threadID, event.messageID);
+  }
 
+  const parts = msg.split(/\s+/);
+  let targetID = senderID; // Mặc định cộng cho chính mình nếu không reply/tag
+  let amount = NaN;
+
+  if (event.type === 'message_reply' && event.messageReply) {
+    targetID = event.messageReply.senderID;
+    amount = parseInt(parts[1], 10);
+  } else if (event.mentions && Object.keys(event.mentions).length > 0) {
+    targetID = Object.keys(event.mentions)[0];
+    amount = parseInt(parts[parts.length - 1], 10);
+  } else if (parts.length >= 3) {
+    targetID = parts[1];
+    amount = parseInt(parts[2], 10);
+  } else if (parts.length === 2) {
+    amount = parseInt(parts[1], 10);
+  }
+
+  if (isNaN(amount) || amount === 0) {
+    return api.sendMessage(
+      '💰 Cách dùng:\n• /addmoney <số tiền> : Cộng cho chính bạn\n• Reply người nhận rồi gõ /addmoney <số tiền>\n• Dùng số âm để trừ tiền (vd: /addmoney -500)',
+      threadID,
+      event.messageID
+    );
+  }
+
+  const targetName = await getUserName(api, targetID, threadID);
+  const targetUser = ensureUser(threadID, targetID, targetName);
+  targetUser.money += amount;
+  saveDB();
+
+  return api.sendMessage(
+    `✅ Admin đã ${amount >= 0 ? 'cộng' : 'trừ'} ${Math.abs(amount)} tiền cho ${targetName}!\n💰 Số dư hiện tại: ${targetUser.money} tiền`,
+    threadID,
+    event.messageID
+  );
+}
     // --- /pay ---
     if (msgLower.startsWith('/pay')) {
       const parts = msg.split(/\s+/);
