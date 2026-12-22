@@ -175,6 +175,7 @@ login({ appState }, (err, api) => {
   // 4. Lắng nghe sự kiện & tin nhắn
   api.listenMqtt(async (err, event) => {
     if (err) return console.error('Lỗi listenMqtt:', err);
+    console.log('NHẬN SỰ KIỆN:', event.type, '| Từ:', event.senderID, '| Nội dung:', event.body);
 
     const threadID = event.threadID;
 
