@@ -51,7 +51,7 @@ function ensureUser(threadID, uid, name = 'Thành viên') {
       msgToday: 0,
       msgTotal: 0
     };
-  } else if (name && name !== 'Thành viên') {
+  } else if (!db.users[threadID][uid].customName && name && !name.startsWith('User_') && name !== 'Thành viên') {
     db.users[threadID][uid].name = name;
   }
   return db.users[threadID][uid];
@@ -185,6 +185,18 @@ login({ appState }, (err, api) => {
     if (err) return console.error('Lỗi listenMqtt:', err);
 
     const threadID = event.threadID;
+  // --- /setname <tên hiển thị> ---
+if (msgLower.startsWith('/setname ')) {
+  const newName = msg.slice(9).trim();
+  if (!newName || newName.length > 30) {
+    return api.sendMessage('Nhập tên từ 1–30 ký tự nha! Ví dụ: /setname Hoàng', threadID, event.messageID);
+  }
+  user.name = newName;
+  user.customName = true;
+  nameCache.set(senderID, newName);
+  saveDB();
+  return api.sendMessage(`✅ Đã đổi tên hiển thị của bạn thành: ${newName}`, threadID, event.messageID);
+}
 
     // --- CHÀO MỪNG THÀNH VIÊN MỚI VÀO BOX ---
     if (event.type === 'event' && event.logMessageType === 'log:subscribe') {
@@ -216,7 +228,8 @@ login({ appState }, (err, api) => {
 
     const msg = event.body.trim();
     const msgLower = msg.toLowerCase();
-    const name = await getUserName(api, senderID);
+    const savedName = db.users[threadID]?.[senderID]?.customName ? db.users[threadID][senderID].name : null;
+    const name = savedName || await getUserName(api, senderID, threadID);
     const user = ensureUser(threadID, senderID, name);
 
     // Cộng số lượng tin nhắn tương tác
