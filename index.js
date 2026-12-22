@@ -247,9 +247,9 @@ login({ appState }, (err, api) => {
       return api.sendMessage(menu, threadID, event.messageID);
     }
      // --- /setname <tên hiển thị> ---
-if (msgLower.startsWith('/setname ')) {
-  const newName = msg.slice(9).trim();
-  if (!newName || newName.length > 30) {
+   if (msgLower.startsWith('/setname ')) {
+    const newName = msg.slice(9).trim();
+   if (!newName || newName.length > 30) {
     return api.sendMessage('Nhập tên từ 1–30 ký tự nha! Ví dụ: /setname Hoàng', threadID, event.messageID);
   }
   user.name = newName;
