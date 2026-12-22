@@ -61,9 +61,14 @@ const nameCache = new Map();
 
 function callGetThreadInfo(api, threadID) {
   return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 2000);
     try {
-      api.getThreadInfo(threadID, (err, info) => resolve(err ? null : info));
+      api.getThreadInfo(threadID, (err, info) => {
+        clearTimeout(timer);
+        resolve(err ? null : info);
+      });
     } catch {
+      clearTimeout(timer);
       resolve(null);
     }
   });
@@ -71,9 +76,14 @@ function callGetThreadInfo(api, threadID) {
 
 function callGetUserInfo(api, uid) {
   return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 2000);
     try {
-      api.getUserInfo(uid, (err, info) => resolve(err ? null : info));
+      api.getUserInfo(uid, (err, info) => {
+        clearTimeout(timer);
+        resolve(err ? null : info);
+      });
     } catch {
+      clearTimeout(timer);
       resolve(null);
     }
   });
