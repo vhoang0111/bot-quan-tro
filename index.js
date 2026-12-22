@@ -185,18 +185,7 @@ login({ appState }, (err, api) => {
     if (err) return console.error('Lỗi listenMqtt:', err);
 
     const threadID = event.threadID;
-  // --- /setname <tên hiển thị> ---
-if (msgLower.startsWith('/setname ')) {
-  const newName = msg.slice(9).trim();
-  if (!newName || newName.length > 30) {
-    return api.sendMessage('Nhập tên từ 1–30 ký tự nha! Ví dụ: /setname Hoàng', threadID, event.messageID);
-  }
-  user.name = newName;
-  user.customName = true;
-  nameCache.set(senderID, newName);
-  saveDB();
-  return api.sendMessage(`✅ Đã đổi tên hiển thị của bạn thành: ${newName}`, threadID, event.messageID);
-}
+
 
     // --- CHÀO MỪNG THÀNH VIÊN MỚI VÀO BOX ---
     if (event.type === 'event' && event.logMessageType === 'log:subscribe') {
@@ -257,6 +246,18 @@ if (msgLower.startsWith('/setname ')) {
         '• /help : Xem danh sách lệnh';
       return api.sendMessage(menu, threadID, event.messageID);
     }
+     // --- /setname <tên hiển thị> ---
+if (msgLower.startsWith('/setname ')) {
+  const newName = msg.slice(9).trim();
+  if (!newName || newName.length > 30) {
+    return api.sendMessage('Nhập tên từ 1–30 ký tự nha! Ví dụ: /setname Hoàng', threadID, event.messageID);
+  }
+  user.name = newName;
+  user.customName = true;
+  nameCache.set(senderID, newName);
+  saveDB();
+  return api.sendMessage(`✅ Đã đổi tên hiển thị của bạn thành: ${newName}`, threadID, event.messageID);
+}
 
     // --- /top hoặc /tuongtac ---
     if (msgLower === '/top' || msgLower === '/tuongtac') {
