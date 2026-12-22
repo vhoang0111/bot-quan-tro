@@ -57,36 +57,63 @@ function ensureUser(threadID, uid, name = 'Thành viên') {
   return db.users[threadID][uid];
 }
 
-// Cache tên user (lấy ưu tiên từ getThreadInfo để không bị lỗi "Thành viên")
+// Cache tên user (hỗ trợ cả Promise lẫn Callback của ws3-fca)
 const nameCache = new Map();
+
+function callGetThreadInfo(api, threadID) {
+  return new Promise((resolve) => {
+    try {
+      api.getThreadInfo(threadID, (err, info) => resolve(err ? null : info));
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function callGetUserInfo(api, uid) {
+  return new Promise((resolve) => {
+    try {
+      api.getUserInfo(uid, (err, info) => resolve(err ? null : info));
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 async function getUserName(api, uid, threadID = null) {
   if (nameCache.has(uid)) return nameCache.get(uid);
 
-  // Cách 1: Lấy từ danh sách thành viên trong nhóm (ổn định nhất)
+  // 1. Lấy từ danh sách thành viên trong nhóm (callback)
   if (threadID) {
-    try {
-      const threadInfo = await api.getThreadInfo(threadID);
-      if (threadInfo && Array.isArray(threadInfo.userInfo)) {
+    const threadInfo = await callGetThreadInfo(api, threadID);
+    if (threadInfo) {
+      // Nếu có biệt danh trong nhóm
+      if (threadInfo.nicknames && threadInfo.nicknames[uid]) {
+        nameCache.set(uid, threadInfo.nicknames[uid]);
+        return threadInfo.nicknames[uid];
+      }
+      // Lấy từ mảng userInfo
+      if (Array.isArray(threadInfo.userInfo)) {
         for (const u of threadInfo.userInfo) {
           if (u.id && u.name) nameCache.set(u.id, u.name);
         }
         if (nameCache.has(uid)) return nameCache.get(uid);
       }
-    } catch (e) {}
+    }
   }
 
-  // Cách 2: Dự phòng bằng getUserInfo
-  try {
-    const info = await api.getUserInfo(uid);
-    const name = info[uid]?.name;
-    if (name && name !== 'Thành viên') {
-      nameCache.set(uid, name);
-      return name;
-    }
-  } catch (e) {}
+  // 2. Dự phòng bằng getUserInfo (callback)
+  const userInfo = await callGetUserInfo(api, uid);
+  const name = userInfo?.[uid]?.name;
+  if (name && name !== 'Thành viên') {
+    nameCache.set(uid, name);
+    return name;
+  }
 
-  return 'Thành viên';
+  // 3. Nếu Facebook vẫn chặn không trả tên, hiển thị 4 số cuối UID để phân biệt
+  return `User_${String(uid).slice(-4)}`;
 }
+
 
 
 // Chuẩn hóa chữ có dấu -> không dấu
